@@ -6,7 +6,6 @@ node_modules/
 /server.js
 /package.json
 /package-lock.json
-/README.md
 
 # Build output (desktop-app/client-build is committed because the app needs it)
 /desktop-app/dist/
