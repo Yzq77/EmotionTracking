@@ -65,65 +65,52 @@ function startServer() {
   });
 }
 
+const EMOTIONS_COLUMNS = `(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  emotion_tags TEXT,
+  trigger_tags TEXT,
+  body_tags TEXT,
+  need_tags TEXT,
+  action_tags TEXT,
+  response_tags TEXT,
+  intensity INTEGER CHECK(intensity >= 0 AND intensity <= 5),
+  valence INTEGER CHECK(valence IS NULL OR (valence >= -5 AND valence <= 5)),
+  note TEXT,
+  self_analysis TEXT,
+  thoughts_after TEXT,
+  date TEXT NOT NULL,
+  time TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+)`;
+
+function setupEmotionsTable(db) {
+  const getSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").pluck();
+  const countRows = (table) => db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get();
+  const columnNames = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  const layout = (sql) => sql.slice(sql.indexOf('(')).replace(/\s+/g, '');
+
+  // Older versions could be interrupted mid-upgrade, leaving the entries in emotions_new.
+  if (getSql.get('emotions_new') && (!getSql.get('emotions') || countRows('emotions') === 0)) {
+    db.exec('DROP TABLE IF EXISTS emotions; ALTER TABLE emotions_new RENAME TO emotions');
+  }
+
+  db.exec(`CREATE TABLE IF NOT EXISTS emotions ${EMOTIONS_COLUMNS}`);
+  if (layout(getSql.get('emotions')) === layout(EMOTIONS_COLUMNS)) return; // already up to date
+
+  // The table comes from an older version: copy its entries into the current layout, once.
+  db.exec(`CREATE TABLE emotions_upgrade ${EMOTIONS_COLUMNS}`);
+  const current = columnNames('emotions_upgrade');
+  const shared = columnNames('emotions').filter(name => current.includes(name)).join(', ');
+  db.exec(`INSERT INTO emotions_upgrade (${shared}) SELECT ${shared} FROM emotions`);
+  db.exec('DROP TABLE emotions; ALTER TABLE emotions_upgrade RENAME TO emotions');
+}
+
 function setupDatabase(db) {
-  const tableInfo = db.prepare("PRAGMA table_info(emotions)").all();
-
-  if (tableInfo.length > 0) {
-    try {
-      db.exec(`
-        CREATE TABLE IF NOT EXISTS emotions_new (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          emotion_tags TEXT,
-          trigger_tags TEXT,
-          body_tags TEXT,
-          need_tags TEXT,
-          action_tags TEXT,
-          response_tags TEXT,
-          intensity INTEGER CHECK(intensity >= 0 AND intensity <= 5),
-          valence INTEGER CHECK(valence IS NULL OR (valence >= -5 AND valence <= 5)),
-          note TEXT,
-          self_analysis TEXT,
-          thoughts_after TEXT,
-          date TEXT NOT NULL,
-          time TEXT NOT NULL,
-          created_at TEXT DEFAULT (datetime('now'))
-        )
-      `);
-
-      const validColumns = ['id', 'emotion_tags', 'trigger_tags', 'body_tags', 'need_tags', 'action_tags', 'response_tags', 'intensity', 'valence', 'note', 'self_analysis', 'thoughts_after', 'date', 'time', 'created_at'];
-      const columns = tableInfo.map(c => c.name).filter(n => validColumns.includes(n));
-
-      if (columns.length > 0) {
-        const columnList = columns.join(', ');
-        db.exec(`INSERT OR IGNORE INTO emotions_new (${columnList}) SELECT ${columnList} FROM emotions`);
-      }
-
-      db.exec(`DROP TABLE emotions`);
-      db.exec(`ALTER TABLE emotions_new RENAME TO emotions`);
-      console.log('Database migrated successfully');
-    } catch (e) {
-      console.log('Migration note:', e.message);
-    }
-  } else {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS emotions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        emotion_tags TEXT,
-        trigger_tags TEXT,
-        body_tags TEXT,
-        need_tags TEXT,
-        action_tags TEXT,
-        response_tags TEXT,
-        intensity INTEGER CHECK(intensity >= 0 AND intensity <= 5),
-        valence INTEGER CHECK(valence IS NULL OR (valence >= -5 AND valence <= 5)),
-        note TEXT,
-        self_analysis TEXT,
-        thoughts_after TEXT,
-        date TEXT NOT NULL,
-        time TEXT NOT NULL,
-        created_at TEXT DEFAULT (datetime('now'))
-      )
-    `);
+  // All or nothing: if any step fails, the existing entries are left exactly as they were.
+  try {
+    db.transaction(setupEmotionsTable)(db);
+  } catch (err) {
+    console.error('Database upgrade failed, keeping existing entries unchanged:', err);
   }
 
   db.exec(`

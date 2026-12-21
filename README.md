@@ -1,6 +1,6 @@
 # Emotion Tracker
 
-A Mac app for logging emotions, spotting patterns and writing daily reflections. Your entries stay on your Mac.
+An app for logging emotions, spotting patterns and writing daily reflections. Your data is stored locally. 
 
 ## Install
 
