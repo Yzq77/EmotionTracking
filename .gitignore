@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Web version: kept locally, only the desktop app is published
+/client/
+/server.js
+/package.json
+/package-lock.json
+/README.md
+
+# Build output (desktop-app/client-build is committed because the app needs it)
+/desktop-app/dist/
+*.map
+
+# Personal data: the app creates a fresh database on first run
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Archives
+*.zip
+
+# Environment and logs
+.env
+.env.*
+!.env.example
+*.log
+
+# OS and sync tools
+.DS_Store
+*.baiduyun.uploading.cfg
